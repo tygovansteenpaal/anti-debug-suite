@@ -5,6 +5,8 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <intrin.h>
+#include <iphlpapi.h>
+#pragma comment(lib, "iphlpapi.lib")
 #include <string>
 #include <vector>
 #include <algorithm>

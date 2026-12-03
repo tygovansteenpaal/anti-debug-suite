@@ -6,6 +6,7 @@ set(SOURCES
     src/anti_debug.cpp
     src/anti_vm.cpp
     src/anti_sandbox.cpp
+    src/antidbg_impl.cpp
 )
 
 # Static library

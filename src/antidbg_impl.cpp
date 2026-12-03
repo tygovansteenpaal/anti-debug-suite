@@ -1,70 +1,48 @@
-// antidbg_impl.cpp
-// Implements the public AntiDbg API declared in include/antidbg.h
+// language: C++17, file: antidbg_impl.cpp, target: Windows 10/11, MSVC
+// Implements the public AntiDbg:: namespace wrapping all three detection modules
+
 #include "../include/antidbg.h"
 #include "anti_debug.h"
 #include "anti_vm.h"
 #include "anti_sandbox.h"
-#include "timing.h"
-#include "tls_callbacks.h"
+#include <intrin.h>
 
 namespace AntiDbg {
 
-DetectionResult RunAllChecks() {
-    DetectionResult result{};
+DetectionResult RunAllChecks()
+{
+    DetectionResult result = { false, false, false, {} };
 
-    result.debuggerDetected = Debug::RunAllDebuggerChecks(result.triggeredChecks);
+    auto dbg = AntiDebug::RunAll();
+    auto vm  = AntiVM::RunAll();
+    auto sb  = AntiSandbox::RunAll();
 
-    std::vector<std::string> vmChecks;
-    result.vmDetected = VM::RunAllVMChecks(vmChecks);
-    result.triggeredChecks.insert(result.triggeredChecks.end(),
-                                   vmChecks.begin(), vmChecks.end());
+    result.debuggerDetected = !dbg.empty();
+    result.vmDetected       = !vm.empty();
+    result.sandboxDetected  = !sb.empty();
 
-    std::vector<std::string> sbChecks;
-    result.sandboxDetected = Sandbox::RunAllSandboxChecks(sbChecks);
-    result.triggeredChecks.insert(result.triggeredChecks.end(),
-                                   sbChecks.begin(), sbChecks.end());
-
-    std::vector<std::string> tmChecks;
-    bool timingHit = Timing::RunAllTimingChecks(tmChecks);
-    result.triggeredChecks.insert(result.triggeredChecks.end(),
-                                   tmChecks.begin(), tmChecks.end());
-    result.debuggerDetected = result.debuggerDetected || timingHit;
-
-    if (TLS::EarlyCheckTriggered()) {
-        result.debuggerDetected = true;
-        result.triggeredChecks.emplace_back("TLS/EarlyDetection");
-    }
+    for (auto& s : dbg) result.triggered.push_back(s);
+    for (auto& s : vm)  result.triggered.push_back(s);
+    for (auto& s : sb)  result.triggered.push_back(s);
 
     return result;
 }
 
-bool IsDebugged() {
-    std::vector<std::string> dummy;
-    bool dbg = Debug::RunAllDebuggerChecks(dummy);
-    std::vector<std::string> tmDummy;
-    dbg = dbg || Timing::RunAllTimingChecks(tmDummy);
-    dbg = dbg || TLS::EarlyCheckTriggered();
-    return dbg;
-}
+bool IsDebugged()  { return !AntiDebug::RunAll().empty(); }
+bool IsVM()        { return !AntiVM::RunAll().empty(); }
+bool IsSandbox()   { return !AntiSandbox::RunAll().empty(); }
 
-bool IsVM() {
-    std::vector<std::string> dummy;
-    return VM::RunAllVMChecks(dummy);
-}
+void HideThreadFromDebugger() { AntiDebug::HideFromDebugger(); }
 
-bool IsSandbox() {
-    std::vector<std::string> dummy;
-    return Sandbox::RunAllSandboxChecks(dummy);
-}
+uint64_t RDTSC() { return __rdtsc(); }
 
-void HideFromDebugger() {
-    Debug::HideThreadFromDebugger();
-}
-
-void EnableTLSProtection() {
-    // TLS callbacks are registered at link time and already fired before
-    // main().  This function is a no-op at runtime; it exists so callers can
-    // document their intent and to serve as a future extension point.
+uint64_t TimedCPUID()
+{
+    int r[4];
+    uint64_t t1 = __rdtsc();
+    __cpuid(r, 0);
+    uint64_t t2 = __rdtsc();
+    return t2 - t1;
 }
 
 } // namespace AntiDbg
